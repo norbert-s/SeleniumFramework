@@ -11,6 +11,7 @@ selenium-standalone/
 # Ignore all XML files
 *.xml
 /target/
+/extent-reports/
 # But do track pom.xml
 !pom.xml
 !test_runner.xml
