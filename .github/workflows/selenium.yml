@@ -3,6 +3,15 @@ name: Build and Test
 on:
   workflow_dispatch:
     inputs:
+      test_mode:
+        description: "Choose which browser test job to run"
+        required: true
+        default: grid
+        type: choice
+        options:
+          - grid
+          - docker
+          - both
       grid_nodes_per_browser:
         description: "Number of Selenium Grid nodes to start for each browser"
         required: false
@@ -12,6 +21,7 @@ on:
 jobs:
   docker-tests:
     name: Docker browser tests
+    if: inputs.test_mode == 'docker' || inputs.test_mode == 'both'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -51,6 +61,7 @@ jobs:
 
   grid-tests:
     name: Selenium Grid tests
+    if: inputs.test_mode == 'grid' || inputs.test_mode == 'both'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
