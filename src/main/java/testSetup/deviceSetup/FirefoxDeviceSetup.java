@@ -8,9 +8,12 @@ public class FirefoxDeviceSetup {
 
     public static FirefoxOptions driverBuilder() throws Exception {
         FirefoxOptions firefoxOptions = new FirefoxOptions();
-        return firefoxOptions.addArguments("window-size=1920,1200");
+        firefoxOptions.addArguments("--width=1920", "--height=1200");
+        if (EnvironmentVariables.getHeadless()) {
+            firefoxOptions.addArguments("--headless");
+        }
+        return firefoxOptions;
     }
 }
-
 
 
