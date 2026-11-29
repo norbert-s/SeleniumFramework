@@ -12,8 +12,13 @@ public class EdgeDeviceSetup {
             edgeOptions.addArguments("--headless");
         }
 
-        return edgeOptions.addArguments("disable-gpu", "window-size=1920,1200", "ignore-certificate-errors", "disable-extensions", "disable-dev-shm-usage", "no-sandbox");
+        return edgeOptions.addArguments(
+                "--disable-gpu",
+                "--window-size=1920,1200",
+                "--ignore-certificate-errors",
+                "--disable-extensions",
+                "--disable-dev-shm-usage",
+                "--no-sandbox");
 
     }
 }
-

@@ -51,4 +51,12 @@ public interface EnvironmentVariables {
     static boolean isDockerNeeded() {
         return Boolean.parseBoolean(System.getProperty(Settings.DOCKER_NEEDED, String.valueOf(Boolean.TRUE)));
     }
+
+    static boolean isGridNeeded() {
+        return Boolean.parseBoolean(System.getProperty(Settings.GRID_NEEDED, "false"));
+    }
+
+    static String getGridUrl() {
+        return System.getProperty(Settings.GRID_URL, "http://localhost:4444");
+    }
 }

@@ -33,6 +33,7 @@
         <screenshot-on-success>false</screenshot-on-success>
         <docker>false</docker>
         <grid>false</grid>
+        <gridUrl>http://localhost:4444</gridUrl>
     </properties>
     <dependencies>
 
@@ -152,6 +153,7 @@
                         <groups>${groups}</groups>
                         <screenshot-on-success>${screenshot-on-success}</screenshot-on-success>
                         <grid>${grid}</grid>
+                        <gridUrl>${gridUrl}</gridUrl>
                         <docker>${docker}</docker>
                     </systemPropertyVariables>
                 </configuration>
