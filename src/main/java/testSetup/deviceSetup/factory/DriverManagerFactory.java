@@ -7,6 +7,10 @@ import testSetup.setters.EnvironmentVariables;
 public class DriverManagerFactory {
 
     public static DriverManager getManager(TypesOfBrowsers typesOfBrowsers) {
+        if (EnvironmentVariables.isGridNeeded()) {
+            return new GridDriverManager(typesOfBrowsers);
+        }
+
         boolean isDocker = EnvironmentVariables.isDockerNeeded();
 
         return switch (typesOfBrowsers) {

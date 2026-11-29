@@ -10,6 +10,8 @@ public class Settings {
     public static final String RETRY_FAILED = "retryfailed";
     public static final String INCOGNITO_NEEDED = "incognitoneeded";
     public static final String DOCKER_NEEDED = "docker";
+    public static final String GRID_NEEDED = "grid";
+    public static final String GRID_URL = "gridUrl";
 
     //debug
     public static final String DEBUG = "debug";
