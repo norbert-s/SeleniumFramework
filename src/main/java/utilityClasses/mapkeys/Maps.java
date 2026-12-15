@@ -15,8 +15,20 @@ public class Maps {
         return returnConfig("specific.device");
     }
 
+    public static String getPracticeStoreBaseUrl() {
+        return new ConfigReader().getRequiredProperty("practice.base.url");
+    }
+
+    public static String getPracticeSearchTestDataPath() {
+        return new ConfigReader().getRequiredProperty("practice.search.test.data.path");
+    }
+
+    public static String getPracticePurchaseSearchTerm() {
+        return new ConfigReader().getRequiredProperty("practice.purchase.search.term");
+    }
+
     public static final String returnConfig(String str) {
-        return ConfigReader.getProps().getProperty(str);
+        return new ConfigReader().getPropertyValue(str);
     }
 
     public static final String basicSpiceTestPath() {
