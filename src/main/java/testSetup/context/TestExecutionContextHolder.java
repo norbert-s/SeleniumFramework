@@ -14,6 +14,9 @@ public final class TestExecutionContextHolder {
         MDC.put("testId", context.testId());
         MDC.put("testName", context.testName());
         MDC.put("browser", context.browser());
+        MDC.put("invocationId", context.invocationId());
+        MDC.put("invocationNumber", Integer.toString(context.invocationNumber()));
+        MDC.put("retryAttempt", Integer.toString(context.retryAttempt()));
         putOrRemove("datasetId", context.datasetId());
         putOrRemove("jiraId", context.jiraId());
     }
@@ -48,6 +51,9 @@ public final class TestExecutionContextHolder {
         MDC.remove("testId");
         MDC.remove("testName");
         MDC.remove("browser");
+        MDC.remove("invocationId");
+        MDC.remove("invocationNumber");
+        MDC.remove("retryAttempt");
         MDC.remove("datasetId");
         MDC.remove("jiraId");
     }
