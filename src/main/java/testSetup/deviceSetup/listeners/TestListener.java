@@ -11,6 +11,7 @@ import org.testng.ITestListener;
 import org.testng.ITestResult;
 import testSetup.context.TestExecutionContext;
 import testSetup.context.TestExecutionContextHolder;
+import testSetup.context.TestInvocationAttempts;
 import testSetup.deviceSetup.base.DriverProvider;
 import testSetup.deviceSetup.base.ExtentTestManager;
 import testSetup.deviceSetup.base.ExtentManager;
@@ -48,6 +49,12 @@ public class TestListener implements ITestListener {
 
     private void withTestContext(ITestResult result, Runnable action) {
         Object value = result.getAttribute(TestLifecycleService.TEST_CONTEXT_ATTRIBUTE);
+        if (!(value instanceof TestExecutionContext)) {
+            value = TestExecutionContextHolder.get();
+            if (value instanceof TestExecutionContext context) {
+                result.setAttribute(TestLifecycleService.TEST_CONTEXT_ATTRIBUTE, context);
+            }
+        }
         if (value instanceof TestExecutionContext context) {
             try (TestExecutionContextHolder.Scope ignored = TestExecutionContextHolder.bind(context)) {
                 action.run();
@@ -69,10 +76,14 @@ public class TestListener implements ITestListener {
             TestExecutionContext context = TestExecutionContextHolder.get();
             String description = context == null ? "" : "runId=" + context.runId()
                     + ", testId=" + context.testId()
+                    + ", invocationId=" + context.invocationId()
+                    + ", retryAttempt=" + context.retryAttempt()
                     + ", browser=" + context.browser()
                     + (context.datasetId() == null ? "" : ", datasetId=" + context.datasetId())
                     + (context.jiraId() == null ? "" : ", jiraId=" + context.jiraId());
-            ExtentTestManager.startTest(iTestResult.getMethod().getMethodName(), description);
+            String testName = iTestResult.getMethod().getMethodName()
+                    + (context == null ? "" : " [" + context.invocationId() + "]");
+            ExtentTestManager.startTest(testName, description);
         });
     }
 
@@ -91,7 +102,7 @@ public class TestListener implements ITestListener {
                     return;
                 }
                 if (driver != null) {
-                    String fileName = getTestMethodName(iTestResult) + "_" + System.currentTimeMillis();
+                    String fileName = artifactName(iTestResult);
                     byte[] screenshotBytes = saveScreenshot(driver, fileName);
                     if (screenshotBytes != null) {
                         String base64Screenshot = Base64.getEncoder().encodeToString(screenshotBytes);
@@ -132,7 +143,7 @@ public class TestListener implements ITestListener {
                 test.log(Status.PASS, "Test passed");
                 WebDriver driver = DriverProvider.getDriver();
                 if (driver != null && EnvironmentVariables.isScreenshotOnSuccess()) {
-                    String fileName = iTestResult.getName() + "_" + System.currentTimeMillis();
+                    String fileName = artifactName(iTestResult);
                     byte[] screenshotBytes = saveScreenshot(driver, fileName);
                     if (screenshotBytes != null) {
                         String base64Screenshot = Base64.getEncoder().encodeToString(screenshotBytes);
@@ -145,6 +156,7 @@ public class TestListener implements ITestListener {
             });
         } finally {
             ExtentTestManager.removeTest();
+            clearRetryState(iTestResult);
         }
     }
 
@@ -163,6 +175,23 @@ public class TestListener implements ITestListener {
             });
         } finally {
             ExtentTestManager.removeTest();
+            clearRetryState(iTestResult);
+        }
+    }
+
+    private String artifactName(ITestResult result) {
+        Object value = result.getAttribute(TestLifecycleService.TEST_CONTEXT_ATTRIBUTE);
+        if (value instanceof TestExecutionContext context) {
+            return context.invocationId();
+        }
+        return getTestMethodName(result) + "_" + System.currentTimeMillis();
+    }
+
+    private void clearRetryState(ITestResult result) {
+        Object value = result.getAttribute(TestLifecycleService.TEST_CONTEXT_ATTRIBUTE);
+        if (value instanceof TestExecutionContext context) {
+            TestInvocationAttempts.clear(TestInvocationAttempts.key(
+                    result.getMethod().getQualifiedName(), result.getParameters(), context.browser()));
         }
     }
 
