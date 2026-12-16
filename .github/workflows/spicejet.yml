@@ -21,15 +21,21 @@ on:
 jobs:
   spicejet-tests:
     name: SpiceJet tests (${{ matrix.mode }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read
     strategy:
       fail-fast: false
       matrix:
         mode: ${{ fromJSON(inputs.test_mode == 'both' && '["grid", "docker"]' || format('["{0}"]', inputs.test_mode)) }}
-    uses: ./.github/workflows/selenium-suite.yml
-    with:
-      mode: ${{ matrix.mode }}
-      suite_id: spicejet
-      test_class: tests.SpiceJetTest
-      grid_nodes_per_browser: ${{ inputs.grid_nodes_per_browser }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run browser tests
+        uses: ./.github/actions/run-selenium-suite
+        with:
+          mode: ${{ matrix.mode }}
+          suite_id: spicejet
+          test_class: tests.SpiceJetTest
+          grid_nodes_per_browser: ${{ inputs.grid_nodes_per_browser || vars.GRID_NODES_PER_BROWSER || '5' }}
