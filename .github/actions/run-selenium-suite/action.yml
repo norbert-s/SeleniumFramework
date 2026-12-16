@@ -1,0 +1,171 @@
+name: Run Selenium test suite
+description: Run a single TestNG class across Chrome, Firefox and Edge
+inputs:
+  mode:
+    description: Browser execution mode
+    required: true
+  suite_id:
+    description: Test suite identifier for reports
+    required: true
+  test_class:
+    description: Fully qualified TestNG class
+    required: true
+  grid_nodes_per_browser:
+    description: Number of Selenium Grid nodes per browser
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Configure Selenium test run
+      shell: bash
+      env:
+        GRID_NODES_PER_BROWSER: ${{ inputs.grid_nodes_per_browser }}
+        TEST_CLASS: ${{ inputs.test_class }}
+        WAITFOR_TIME: ${{ vars.WAITFOR_TIME || '45' }}
+      run: |
+        {
+          printf 'GRID_NODES_PER_BROWSER=%s\n' "$GRID_NODES_PER_BROWSER"
+          printf 'TEST_CLASS=%s\n' "$TEST_CLASS"
+          printf 'WAITFOR_TIME=%s\n' "$WAITFOR_TIME"
+          printf '%s\n' 'TEST_SUITE_FILE=target/ci-suite.xml'
+          printf '%s\n' 'SELENIUM_IMAGE_REPOSITORY=ghcr.io/seleniumhq'
+          printf '%s\n' 'SELENIUM_IMAGE_TAG=4.54.0-20261124'
+        } >> "$GITHUB_ENV"
+
+    - name: Set up Java
+      uses: actions/setup-java@v4
+      with:
+        java-version: 17
+        distribution: 'temurin'
+        cache: maven
+
+    - name: Select the TestNG class for this job
+      shell: bash
+      run: |
+        python - <<'PY'
+        import os
+        from pathlib import Path
+        import xml.etree.ElementTree as ET
+
+        target_class = os.environ["TEST_CLASS"]
+        suite = ET.parse("test_runner.xml").getroot()
+        for test in suite.findall("test"):
+            classes = test.find("classes")
+            for test_class in classes.findall("class"):
+                if test_class.get("name") != target_class:
+                    classes.remove(test_class)
+            assert len(classes.findall("class")) == 1, (test.get("name"), target_class)
+
+        output = Path(os.environ["TEST_SUITE_FILE"])
+        output.parent.mkdir(parents=True, exist_ok=True)
+        output.write_text(
+            '<?xml version="1.0" encoding="UTF-8"?>\n'
+            '<!DOCTYPE suite SYSTEM "http://testng.org/testng-1.0.dtd">\n'
+            + ET.tostring(suite, encoding="unicode"),
+            encoding="utf-8",
+        )
+        PY
+
+    - name: Prepare Docker browser images and network
+      if: inputs.mode == 'docker'
+      shell: bash
+      run: |
+        for browser in chrome firefox edge; do
+          docker pull "$SELENIUM_IMAGE_REPOSITORY/standalone-$browser:$SELENIUM_IMAGE_TAG"
+        done
+        docker network inspect grid >/dev/null 2>&1 || docker network create grid
+
+    - name: Start Selenium Grid
+      if: inputs.mode == 'grid'
+      shell: bash
+      run: docker compose up --detach --wait --wait-timeout 180
+
+    - name: Wait for browser nodes to register
+      if: inputs.mode == 'grid'
+      shell: bash
+      run: |
+        expected_nodes=$((3 * GRID_NODES_PER_BROWSER))
+        for attempt in {1..30}; do
+          if curl --fail --silent http://localhost:4444/status | jq --argjson expected_nodes "$expected_nodes" --exit-status '.value.ready and (.value.nodes | length >= $expected_nodes)' >/dev/null; then
+            exit 0
+          fi
+          sleep 2
+        done
+        docker compose ps
+        docker compose logs --no-color
+        exit 1
+
+    - name: Test with Maven
+      id: maven_tests
+      env:
+        WDM_DOCKERBROWSERIMAGEFORMAT: ${{ format('{0}/standalone-%2$s:{1}', env.SELENIUM_IMAGE_REPOSITORY, env.SELENIUM_IMAGE_TAG) }}
+        WDM_DOCKERAVOIDPULLING: "true"
+        WDM_DOCKERLOCALFALLBACK: "false"
+      shell: bash
+      run: |
+        for attempt in 1 2 3; do
+          if mvn --batch-mode --no-transfer-progress test \
+            "-Dselenium.suiteXmlFile=$TEST_SUITE_FILE" \
+            -DrunId=${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.mode }}-${{ inputs.suite_id }} \
+            "-Dwaitfortime=$WAITFOR_TIME" \
+            -Ddocker=${{ inputs.mode == 'docker' }} \
+            -Dgrid=${{ inputs.mode == 'grid' }} \
+            -DgridUrl=http://localhost:4444 \
+            -Dheadless=true 2>&1 | tee "target/maven-test-$attempt.log"; then
+            exit 0
+          else
+            status=$?
+          fi
+          if [[ "$attempt" == 3 || -f target/surefire-reports/testng-results.xml ]] ||
+            ! grep -Eq 'Could not transfer artifact .* from/to central .* (status code: 429|Too Many Requests)' "target/maven-test-$attempt.log"; then
+            exit "$status"
+          fi
+          sleep "$((10 * attempt))"
+        done
+
+    - name: Verify the selected class ran in all browsers
+      if: ${{ !cancelled() && (steps.maven_tests.outcome == 'success' || hashFiles('target/surefire-reports/testng-results.xml') != '') }}
+      shell: bash
+      run: |
+        python - <<'PY'
+        import os
+        import xml.etree.ElementTree as ET
+
+        root = ET.parse("target/surefire-reports/testng-results.xml").getroot()
+        tests = {test.get("name"): test for test in root.findall(".//test")}
+        assert tests.keys() == {"Firefox tests", "Chrome", "Edge"}, tests.keys()
+        target_class = os.environ["TEST_CLASS"]
+        for name, test in tests.items():
+            classes = {test_class.get("name") for test_class in test.findall("class")}
+            assert classes == {target_class}, (name, classes)
+            assert any(
+                method.get("is-config") != "true" and method.get("status") in {"PASS", "FAIL"}
+                for method in test.findall("class/test-method")
+            ), f"{name}: no test body completed with PASS or FAIL"
+        PY
+
+    - name: Capture Selenium Grid logs
+      if: always() && inputs.mode == 'grid'
+      shell: bash
+      run: |
+        mkdir -p target
+        docker compose logs --no-color > target/selenium-grid.log || true
+
+    - name: Upload test evidence
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: test-results-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.mode }}-${{ inputs.suite_id }}
+        path: |
+          logs/**/*.jsonl
+          screenshots/**
+          target/surefire-reports/**
+          target/maven-test-*.log
+          extent-reports/**
+          target/selenium-grid.log
+        if-no-files-found: warn
+
+    - name: Stop Selenium Grid
+      if: always() && inputs.mode == 'grid'
+      shell: bash
+      run: docker compose down --remove-orphans
