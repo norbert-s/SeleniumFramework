@@ -146,7 +146,7 @@
                     <systemPropertyVariables>
                         <waitfortime>${waitfortime}</waitfortime>
                         <environment>${environment}</environment>
-                        <retryFailed>${retryfailed}</retryFailed>
+                        <retryfailed>${retryfailed}</retryfailed>
                         <headless>${headless}</headless>
                         <debuglevel>${debuglevel}</debuglevel>
                         <reportemailto>${emailto}</reportemailto>

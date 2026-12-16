@@ -188,6 +188,9 @@ public class TestListener implements ITestListener {
     }
 
     private void clearRetryState(ITestResult result) {
+        if (result.wasRetried()) {
+            return;
+        }
         Object value = result.getAttribute(TestLifecycleService.TEST_CONTEXT_ATTRIBUTE);
         if (value instanceof TestExecutionContext context) {
             TestInvocationAttempts.clear(TestInvocationAttempts.key(
