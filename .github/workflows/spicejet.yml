@@ -39,3 +39,4 @@ jobs:
           suite_id: spicejet
           test_class: tests.SpiceJetTest
           grid_nodes_per_browser: ${{ inputs.grid_nodes_per_browser || vars.GRID_NODES_PER_BROWSER || '5' }}
+          wait_for_time: ${{ vars.WAITFOR_TIME || '45' }}

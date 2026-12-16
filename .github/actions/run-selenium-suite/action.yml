@@ -13,6 +13,9 @@ inputs:
   grid_nodes_per_browser:
     description: Number of Selenium Grid nodes per browser
     required: true
+  wait_for_time:
+    description: Selenium wait timeout in seconds
+    default: "45"
 runs:
   using: composite
   steps:
@@ -21,12 +24,10 @@ runs:
       env:
         GRID_NODES_PER_BROWSER: ${{ inputs.grid_nodes_per_browser }}
         TEST_CLASS: ${{ inputs.test_class }}
-        WAITFOR_TIME: ${{ vars.WAITFOR_TIME || '45' }}
       run: |
         {
           printf 'GRID_NODES_PER_BROWSER=%s\n' "$GRID_NODES_PER_BROWSER"
           printf 'TEST_CLASS=%s\n' "$TEST_CLASS"
-          printf 'WAITFOR_TIME=%s\n' "$WAITFOR_TIME"
           printf '%s\n' 'TEST_SUITE_FILE=target/ci-suite.xml'
           printf '%s\n' 'SELENIUM_IMAGE_REPOSITORY=ghcr.io/seleniumhq'
           printf '%s\n' 'SELENIUM_IMAGE_TAG=4.54.0-20261124'
@@ -66,19 +67,41 @@ runs:
         )
         PY
 
-    - name: Prepare Docker browser images and network
+    - name: Pull Selenium images
+      shell: bash
+      env:
+        SELENIUM_MODE: ${{ inputs.mode }}
+      run: |
+        pull_with_retry() {
+          local attempt
+          for attempt in 1 2 3; do
+            if "$@"; then
+              return 0
+            fi
+            if [[ "$attempt" == 3 ]]; then
+              return 1
+            fi
+            sleep "$((10 * attempt))"
+          done
+        }
+
+        if [[ "$SELENIUM_MODE" == grid ]]; then
+          pull_with_retry docker compose pull
+        else
+          for browser in chrome firefox edge; do
+            pull_with_retry docker pull "$SELENIUM_IMAGE_REPOSITORY/standalone-$browser:$SELENIUM_IMAGE_TAG"
+          done
+        fi
+
+    - name: Prepare WebDriverManager network
       if: inputs.mode == 'docker'
       shell: bash
-      run: |
-        for browser in chrome firefox edge; do
-          docker pull "$SELENIUM_IMAGE_REPOSITORY/standalone-$browser:$SELENIUM_IMAGE_TAG"
-        done
-        docker network inspect grid >/dev/null 2>&1 || docker network create grid
+      run: docker network inspect grid >/dev/null 2>&1 || docker network create grid
 
     - name: Start Selenium Grid
       if: inputs.mode == 'grid'
       shell: bash
-      run: docker compose up --detach --wait --wait-timeout 180
+      run: docker compose up --detach --pull never --wait --wait-timeout 180
 
     - name: Wait for browser nodes to register
       if: inputs.mode == 'grid'
@@ -98,6 +121,7 @@ runs:
     - name: Test with Maven
       id: maven_tests
       env:
+        WAITFOR_TIME: ${{ inputs.wait_for_time }}
         WDM_DOCKERBROWSERIMAGEFORMAT: ${{ format('{0}/standalone-%2$s:{1}', env.SELENIUM_IMAGE_REPOSITORY, env.SELENIUM_IMAGE_TAG) }}
         WDM_DOCKERAVOIDPULLING: "true"
         WDM_DOCKERLOCALFALLBACK: "false"
