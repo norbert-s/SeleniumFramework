@@ -1,6 +1,6 @@
 services:
   selenium-hub:
-    image: selenium/hub:4.54.0
+    image: ${SELENIUM_IMAGE_REPOSITORY:-selenium}/hub:${SELENIUM_IMAGE_TAG:-4.54.0}
     ports:
       - "4444:4444"
     healthcheck:
@@ -10,7 +10,7 @@ services:
       retries: 30
 
   chrome:
-    image: selenium/node-chrome:4.54.0
+    image: ${SELENIUM_IMAGE_REPOSITORY:-selenium}/node-chrome:${SELENIUM_IMAGE_TAG:-4.54.0}
     deploy:
       replicas: ${GRID_NODES_PER_BROWSER:-5}
     shm_size: 2gb
@@ -30,7 +30,7 @@ services:
       retries: 30
 
   firefox:
-    image: selenium/node-firefox:4.54.0
+    image: ${SELENIUM_IMAGE_REPOSITORY:-selenium}/node-firefox:${SELENIUM_IMAGE_TAG:-4.54.0}
     deploy:
       replicas: ${GRID_NODES_PER_BROWSER:-5}
     shm_size: 2gb
@@ -50,7 +50,7 @@ services:
       retries: 30
 
   edge:
-    image: selenium/node-edge:4.54.0
+    image: ${SELENIUM_IMAGE_REPOSITORY:-selenium}/node-edge:${SELENIUM_IMAGE_TAG:-4.54.0}
     deploy:
       replicas: ${GRID_NODES_PER_BROWSER:-5}
     shm_size: 2gb

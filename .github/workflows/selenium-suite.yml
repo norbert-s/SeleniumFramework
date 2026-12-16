@@ -27,6 +27,9 @@ jobs:
       GRID_NODES_PER_BROWSER: ${{ inputs.grid_nodes_per_browser || vars.GRID_NODES_PER_BROWSER || '5' }}
       TEST_CLASS: ${{ inputs.test_class }}
       TEST_SUITE_FILE: target/ci-suite.xml
+      SELENIUM_IMAGE_REPOSITORY: ghcr.io/seleniumhq
+      SELENIUM_IMAGE_TAG: 4.54.0-20261124
+      WAITFOR_TIME: ${{ vars.WAITFOR_TIME || '45' }}
 
     steps:
       - uses: actions/checkout@v4
@@ -64,9 +67,13 @@ jobs:
           )
           PY
 
-      - name: Prepare WebDriverManager Docker network
+      - name: Prepare Docker browser images and network
         if: inputs.mode == 'docker'
-        run: docker network inspect grid >/dev/null 2>&1 || docker network create grid
+        run: |
+          for browser in chrome firefox edge; do
+            docker pull "$SELENIUM_IMAGE_REPOSITORY/standalone-$browser:$SELENIUM_IMAGE_TAG"
+          done
+          docker network inspect grid >/dev/null 2>&1 || docker network create grid
 
       - name: Start Selenium Grid
         if: inputs.mode == 'grid'
@@ -88,18 +95,34 @@ jobs:
 
       - name: Test with Maven
         id: maven_tests
-        run: >-
-          mvn --batch-mode --no-transfer-progress test
-          "-Dselenium.suiteXmlFile=$TEST_SUITE_FILE"
-          -DrunId=${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.mode }}-${{ inputs.suite_id }}
-          -Dwaitfortime=${{ vars.WAITFOR_TIME || '45' }}
-          -Ddocker=${{ inputs.mode == 'docker' }}
-          -Dgrid=${{ inputs.mode == 'grid' }}
-          -DgridUrl=http://localhost:4444
-          -Dheadless=true
+        shell: bash
+        env:
+          WDM_DOCKERBROWSERIMAGEFORMAT: ${{ format('{0}/standalone-%2$s:{1}', env.SELENIUM_IMAGE_REPOSITORY, env.SELENIUM_IMAGE_TAG) }}
+          WDM_DOCKERAVOIDPULLING: "true"
+          WDM_DOCKERLOCALFALLBACK: "false"
+        run: |
+          for attempt in 1 2 3; do
+            if mvn --batch-mode --no-transfer-progress test \
+              "-Dselenium.suiteXmlFile=$TEST_SUITE_FILE" \
+              -DrunId=${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.mode }}-${{ inputs.suite_id }} \
+              "-Dwaitfortime=$WAITFOR_TIME" \
+              -Ddocker=${{ inputs.mode == 'docker' }} \
+              -Dgrid=${{ inputs.mode == 'grid' }} \
+              -DgridUrl=http://localhost:4444 \
+              -Dheadless=true 2>&1 | tee "target/maven-test-$attempt.log"; then
+              exit 0
+            else
+              status=$?
+            fi
+            if [[ "$attempt" == 3 || -f target/surefire-reports/testng-results.xml ]] ||
+              ! grep -Eq 'Could not transfer artifact .* from/to central .* (status code: 429|Too Many Requests)' "target/maven-test-$attempt.log"; then
+              exit "$status"
+            fi
+            sleep "$((10 * attempt))"
+          done
 
       - name: Verify the selected class ran in all browsers
-        if: always() && steps.maven_tests.outcome != 'skipped'
+        if: ${{ !cancelled() && (steps.maven_tests.outcome == 'success' || hashFiles('target/surefire-reports/testng-results.xml') != '') }}
         run: |
           python - <<'PY'
           import os
@@ -113,8 +136,9 @@ jobs:
               classes = {test_class.get("name") for test_class in test.findall("class")}
               assert classes == {target_class}, (name, classes)
               assert any(
-                  method.get("is-config") != "true" for method in test.findall("class/test-method")
-              ), name
+                  method.get("is-config") != "true" and method.get("status") in {"PASS", "FAIL"}
+                  for method in test.findall("class/test-method")
+              ), f"{name}: no test body completed with PASS or FAIL"
           PY
 
       - name: Capture Selenium Grid logs
@@ -132,6 +156,7 @@ jobs:
             logs/**/*.jsonl
             screenshots/**
             target/surefire-reports/**
+            target/maven-test-*.log
             extent-reports/**
             target/selenium-grid.log
           if-no-files-found: warn
