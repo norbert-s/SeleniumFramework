@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       test_mode:
-        description: "Choose which browser test job to run"
+        description: "Choose the browser execution mode for both test suites"
         required: true
         default: grid
         type: choice
@@ -19,55 +19,27 @@ on:
         type: string
 
 jobs:
-  docker-tests:
-    name: Docker browser tests
-    if: inputs.test_mode == 'docker' || inputs.test_mode == 'both'
+  browser-tests:
+    name: ${{ matrix.suite.name }} (${{ matrix.mode }})
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: read
-
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Set up Java
-        uses: actions/setup-java@v4
-        with:
-          java-version: 17
-          distribution: 'temurin'
-          cache: maven
-
-      - name: Test with Maven using Docker browser containers
-        run: >-
-          mvn --batch-mode --no-transfer-progress test
-          -Dsurefire.suiteXmlFiles=${{ vars.SUITE_XML_FILES || 'test_runner.xml' }}
-          -DrunId=${{ github.run_id }}-${{ github.run_attempt }}-docker
-          -Dwaitfortime=${{ vars.WAITFOR_TIME || '45' }}
-          -Ddocker=true
-          -Dgrid=false
-          -Dheadless=true
-
-      - name: Upload Docker test evidence
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: docker-test-results-${{ github.run_id }}-${{ github.run_attempt }}
-          path: |
-            logs/**/*.jsonl
-            screenshots/**
-            target/surefire-reports/**
-            extent-reports/**
-          if-no-files-found: warn
-
-  grid-tests:
-    name: Selenium Grid tests
-    if: inputs.test_mode == 'grid' || inputs.test_mode == 'both'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: ${{ fromJSON(inputs.test_mode == 'both' && '["grid", "docker"]' || format('["{0}"]', inputs.test_mode)) }}
+        suite:
+          - id: spicejet
+            name: SpiceJet tests
+            class: tests.SpiceJetTest
+          - id: practice-store
+            name: Practice Store tests
+            class: tests.PracticeStoreTest
     env:
       GRID_NODES_PER_BROWSER: ${{ inputs.grid_nodes_per_browser || vars.GRID_NODES_PER_BROWSER || '5' }}
+      TEST_CLASS: ${{ matrix.suite.class }}
+      TEST_SUITE_FILE: target/ci-suite.xml
 
     steps:
       - uses: actions/checkout@v4
@@ -79,14 +51,46 @@ jobs:
           distribution: 'temurin'
           cache: maven
 
+      - name: Select the TestNG class for this job
+        run: |
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+
+          target_class = os.environ["TEST_CLASS"]
+          suite = ET.parse("test_runner.xml").getroot()
+          for test in suite.findall("test"):
+              classes = test.find("classes")
+              for test_class in classes.findall("class"):
+                  if test_class.get("name") != target_class:
+                      classes.remove(test_class)
+              assert len(classes.findall("class")) == 1, (test.get("name"), target_class)
+
+          output = Path(os.environ["TEST_SUITE_FILE"])
+          output.parent.mkdir(parents=True, exist_ok=True)
+          output.write_text(
+              '<?xml version="1.0" encoding="UTF-8"?>\n'
+              '<!DOCTYPE suite SYSTEM "http://testng.org/testng-1.0.dtd">\n'
+              + ET.tostring(suite, encoding="unicode"),
+              encoding="utf-8",
+          )
+          PY
+
+      - name: Prepare WebDriverManager Docker network
+        if: matrix.mode == 'docker'
+        run: docker network inspect grid >/dev/null 2>&1 || docker network create grid
+
       - name: Start Selenium Grid
+        if: matrix.mode == 'grid'
         run: docker compose up --detach --wait --wait-timeout 180
 
       - name: Wait for browser nodes to register
+        if: matrix.mode == 'grid'
         run: |
           expected_nodes=$((3 * GRID_NODES_PER_BROWSER))
           for attempt in {1..30}; do
-            if curl --fail --silent http://localhost:4444/status | jq --argjson expected "$expected_nodes" --exit-status '.value.ready and (.value.nodes | length >= $expected)' >/dev/null; then
+            if curl --fail --silent http://localhost:4444/status | jq --argjson expected "$expected_nodes" --exit-status '.value.ready and (.value.nodes | length >= $expected_nodes)' >/dev/null; then
               exit 0
             fi
             sleep 2
@@ -96,18 +100,38 @@ jobs:
           exit 1
 
       - name: Test with Maven
+        id: maven_tests
         run: >-
           mvn --batch-mode --no-transfer-progress test
-          -Dsurefire.suiteXmlFiles=${{ vars.SUITE_XML_FILES || 'test_runner.xml' }}
-          -DrunId=${{ github.run_id }}-${{ github.run_attempt }}-grid
+          "-Dselenium.suiteXmlFile=$TEST_SUITE_FILE"
+          -DrunId=${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.mode }}-${{ matrix.suite.id }}
           -Dwaitfortime=${{ vars.WAITFOR_TIME || '45' }}
-          -Ddocker=false
-          -Dgrid=true
+          -Ddocker=${{ matrix.mode == 'docker' }}
+          -Dgrid=${{ matrix.mode == 'grid' }}
           -DgridUrl=http://localhost:4444
           -Dheadless=true
 
+      - name: Verify the selected class ran in all browsers
+        if: always() && steps.maven_tests.outcome != 'skipped'
+        run: |
+          python - <<'PY'
+          import os
+          import xml.etree.ElementTree as ET
+
+          root = ET.parse("target/surefire-reports/testng-results.xml").getroot()
+          tests = {test.get("name"): test for test in root.findall(".//test")}
+          assert tests.keys() == {"Firefox tests", "Chrome", "Edge"}, tests.keys()
+          target_class = os.environ["TEST_CLASS"]
+          for name, test in tests.items():
+              classes = {test_class.get("name") for test_class in test.findall("class")}
+              assert classes == {target_class}, (name, classes)
+              assert any(
+                  method.get("is-config") != "true" for method in test.findall("class/test-method")
+              ), name
+          PY
+
       - name: Capture Selenium Grid logs
-        if: always()
+        if: always() && matrix.mode == 'grid'
         run: |
           mkdir -p target
           docker compose logs --no-color > target/selenium-grid.log || true
@@ -116,7 +140,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: test-results-${{ github.run_id }}-${{ github.run_attempt }}
+          name: test-results-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.mode }}-${{ matrix.suite.id }}
           path: |
             logs/**/*.jsonl
             screenshots/**
@@ -126,5 +150,5 @@ jobs:
           if-no-files-found: warn
 
       - name: Stop Selenium Grid
-        if: always()
+        if: always() && matrix.mode == 'grid'
         run: docker compose down --remove-orphans
