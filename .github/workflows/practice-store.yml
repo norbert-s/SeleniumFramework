@@ -1,0 +1,35 @@
+name: Practice Store tests
+
+on:
+  workflow_dispatch:
+    inputs:
+      test_mode:
+        description: "Choose the browser execution mode"
+        required: true
+        default: grid
+        type: choice
+        options:
+          - grid
+          - docker
+          - both
+      grid_nodes_per_browser:
+        description: "Number of Selenium Grid nodes to start for each browser"
+        required: false
+        default: "5"
+        type: string
+
+jobs:
+  practice-store-tests:
+    name: Practice Store tests (${{ matrix.mode }})
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: ${{ fromJSON(inputs.test_mode == 'both' && '["grid", "docker"]' || format('["{0}"]', inputs.test_mode)) }}
+    uses: ./.github/workflows/selenium-suite.yml
+    with:
+      mode: ${{ matrix.mode }}
+      suite_id: practice-store
+      test_class: tests.PracticeStoreTest
+      grid_nodes_per_browser: ${{ inputs.grid_nodes_per_browser }}

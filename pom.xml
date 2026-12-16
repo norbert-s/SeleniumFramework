@@ -21,6 +21,7 @@
         <maven-surefire-plugin.version>3.5.6</maven-surefire-plugin.version>
         <maven-compiler-plugin.version>3.16.0</maven-compiler-plugin.version>
         <maven-failsafe-plugin.version>3.5.6</maven-failsafe-plugin.version>
+        <selenium.suiteXmlFile>test_runner.xml</selenium.suiteXmlFile>
         <waitfortime>45</waitfortime>
         <environment>local</environment>
         <retryfailed>1</retryfailed>
@@ -141,7 +142,7 @@
                 <configuration>
                     <printSummary>true</printSummary>
                     <suiteXmlFiles>
-                        <suiteXmlFile>test_runner.xml</suiteXmlFile>
+                        <suiteXmlFile>${selenium.suiteXmlFile}</suiteXmlFile>
                     </suiteXmlFiles>
                     <systemPropertyVariables>
                         <waitfortime>${waitfortime}</waitfortime>
