@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Configuration status="WARN">
+    <Appenders>
+        <Console name="Console" target="SYSTEM_OUT">
+            <PatternLayout pattern="%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [runId=%X{runId} testId=%X{testId} testName=%X{testName} datasetId=%X{datasetId} browser=%X{browser} jiraId=%X{jiraId}] [%t] %c{1} - %msg%n"/>
+        </Console>
+        <Null name="NoRunId"/>
+        <Routing name="RunFile">
+            <Routes pattern="$${ctx:runId:-no-run}__$${ctx:browser:-no-browser}__$${ctx:testName:-no-test}__$${ctx:datasetId:-no-dataset}">
+                <Route key="no-run__no-browser__no-test__no-dataset" ref="NoRunId"/>
+                <Route>
+                    <File name="Run-${ctx:runId}-${ctx:browser}-${ctx:testName}-${ctx:datasetId}"
+                          fileName="logs/${ctx:runId}/${ctx:browser}/${ctx:testName}/dataset-${ctx:datasetId:-no-dataset}.jsonl"
+                          append="true">
+                        <PatternLayout pattern='{"timestamp":"%d{yyyy-MM-dd&apos;T&apos;HH:mm:ss.SSSxxx}","level":"%level","runId":"%enc{%X{runId}}{JSON}","testId":"%enc{%X{testId}}{JSON}","testName":"%enc{%X{testName}}{JSON}","datasetId":"%enc{%X{datasetId}}{JSON}","browser":"%enc{%X{browser}}{JSON}","logger":"%c{1}","thread":"%enc{%t}{JSON}","message":"%enc{%msg}{JSON}","exception":"%enc{%throwable}{JSON}"}%n'/>
+                    </File>
+                </Route>
+            </Routes>
+        </Routing>
+    </Appenders>
+    <Loggers>
+        <Root level="${sys:debuglevel:-INFO}">
+            <AppenderRef ref="Console"/>
+            <AppenderRef ref="RunFile"/>
+        </Root>
+    </Loggers>
+</Configuration>

@@ -1,0 +1,14 @@
+[
+  {
+    "testId": "TC-STORE-SEARCH-001",
+    "datasetId": "hammer-results",
+    "query": "hammer",
+    "resultsExpected": true
+  },
+  {
+    "testId": "TC-STORE-SEARCH-001",
+    "datasetId": "no-results",
+    "query": "zzqxjkmnvb123456789",
+    "resultsExpected": false
+  }
+]

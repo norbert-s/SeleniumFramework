@@ -8,9 +8,11 @@ import testSetup.constants.TypesOfBrowsers;
 import testSetup.context.TestCaseId;
 import testSetup.context.TestExecutionContext;
 import testSetup.context.TestExecutionIdentity;
+import testSetup.context.TestInvocationAttempts;
 import testSetup.lifecycle.TestLifecycleService;
 import testSetup.setters.WrapperSetupTestsBeforeDriver;
 
+import java.lang.reflect.Method;
 import java.util.Locale;
 
 @Slf4j
@@ -25,19 +27,26 @@ public class DriverBaseClass extends DriverBaseClassAbstract {
 
     @Parameters("browser")
     @BeforeMethod(alwaysRun = true)
-    public void startDriver(@Optional String browser, Object[] testParameters, ITestResult result) throws Exception {
+    public void startDriver(
+            @Optional String browser, Object[] testParameters, Method testMethod, ITestResult result
+    ) throws Exception {
         String selectedBrowser = browser == null ? "CHROME" : browser;
         TestExecutionIdentity executionIdentity = findExecutionIdentity(testParameters);
         String testId = executionIdentity == null
-                ? result.getMethod().getQualifiedName()
+                ? testMethod.getDeclaringClass().getName() + "." + testMethod.getName()
                 : executionIdentity.getTestId();
         String datasetId = executionIdentity == null ? null : executionIdentity.getDatasetId();
-        TestCaseId annotation = result.getMethod().getConstructorOrMethod()
-                .getMethod().getAnnotation(TestCaseId.class);
+        TestCaseId annotation = testMethod.getAnnotation(TestCaseId.class);
         String jiraId = annotation == null ? null : annotation.value();
         TypesOfBrowsers browserType = TypesOfBrowsers.valueOf(selectedBrowser.toUpperCase(Locale.ROOT));
+        String invocationKey = TestInvocationAttempts.key(
+                testMethod.getDeclaringClass().getName() + "." + testMethod.getName(),
+                testParameters,
+                browserType.name());
+        TestInvocationAttempts.Invocation invocation = TestInvocationAttempts.begin(invocationKey);
         TestExecutionContext context = testLifecycleService.createContext(
-                result.getMethod().getMethodName(), testId, datasetId, jiraId, browserType);
+                testMethod.getName(), testId, datasetId, jiraId, browserType,
+                invocation.invocationNumber(), invocation.retryAttempt());
         result.setAttribute(TestLifecycleService.TEST_CONTEXT_ATTRIBUTE, context);
         testLifecycleService.startTest(context, browserType);
     }

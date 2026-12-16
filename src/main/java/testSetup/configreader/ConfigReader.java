@@ -1,35 +1,39 @@
 package testSetup.configreader;
 
-import lombok.extern.slf4j.Slf4j;
-
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.Properties;
 
-@Slf4j
 public class ConfigReader {
+    private static final Properties PROPERTIES = loadProperties();
 
-    private static Properties properties;
-    static {
-        log.info("Static initializer block in ConfigReader");
-        properties = new Properties();
-
+    private static Properties loadProperties() {
+        Properties properties = new Properties();
         try (InputStream inputStream = ConfigReader.class.getClassLoader().getResourceAsStream("data.properties")) {
-            if (inputStream != null) {
-                properties.load(inputStream);
-            } else {
-                throw new IOException("data.properties not found");
+            if (inputStream == null) {
+                throw new IOException("data.properties not found on the classpath");
             }
+            properties.load(inputStream);
         } catch (IOException e) {
-            e.printStackTrace();
+            throw new IllegalStateException("Unable to load application configuration", e);
         }
-    }
-
-    public synchronized static Properties getProps() {
         return properties;
     }
 
+    public synchronized static Properties getProps() {
+        return PROPERTIES;
+    }
+
     public String getPropertyValue(String key) {
-        return properties.getProperty(key);
+        String systemProperty = System.getProperty(key);
+        return systemProperty == null ? PROPERTIES.getProperty(key) : systemProperty;
+    }
+
+    public String getRequiredProperty(String key) {
+        String value = getPropertyValue(key);
+        if (value == null || value.isBlank()) {
+            throw new IllegalStateException("Required configuration property is missing: " + key);
+        }
+        return value;
     }
 }

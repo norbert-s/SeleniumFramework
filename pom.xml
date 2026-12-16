@@ -21,10 +21,9 @@
         <maven-surefire-plugin.version>3.5.6</maven-surefire-plugin.version>
         <maven-compiler-plugin.version>3.16.0</maven-compiler-plugin.version>
         <maven-failsafe-plugin.version>3.5.6</maven-failsafe-plugin.version>
-        <surefire.suiteXmlFiles>test_runner.xml</surefire.suiteXmlFiles>
         <waitfortime>45</waitfortime>
         <environment>local</environment>
-        <retryfailed>0</retryfailed>
+        <retryfailed>1</retryfailed>
         <headless>true</headless>
         <debuglevel>INFO</debuglevel>
         <emailto>example@example.com</emailto>
@@ -141,11 +140,13 @@
                 <version>${maven-surefire-plugin.version}</version>
                 <configuration>
                     <printSummary>true</printSummary>
+                    <suiteXmlFiles>
+                        <suiteXmlFile>test_runner.xml</suiteXmlFile>
+                    </suiteXmlFiles>
                     <systemPropertyVariables>
-                        <suiteXmlFile>extracting_tests.xml</suiteXmlFile>
                         <waitfortime>${waitfortime}</waitfortime>
                         <environment>${environment}</environment>
-                        <retryFailed>${retryfailed}</retryFailed>
+                        <retryfailed>${retryfailed}</retryfailed>
                         <headless>${headless}</headless>
                         <debuglevel>${debuglevel}</debuglevel>
                         <reportemailto>${emailto}</reportemailto>

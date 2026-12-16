@@ -12,6 +12,10 @@ selenium-standalone/
 *.xml
 /target/
 /extent-reports/
+/logs/
+/screenshots/
+/test-output/
 # But do track pom.xml
 !pom.xml
 !test_runner.xml
+!src/main/resources/log4j2.xml

@@ -22,10 +22,12 @@ public class TestLifecycleService {
             String testId,
             String datasetId,
             String jiraId,
-            TypesOfBrowsers browser
+            TypesOfBrowsers browser,
+            int invocationNumber,
+            int retryAttempt
     ) {
         return TestExecutionContext.create(
-                RUN_ID, testId, datasetId, jiraId, testName, browser.name());
+                RUN_ID, testId, datasetId, jiraId, testName, browser.name(), invocationNumber, retryAttempt);
     }
 
     public void startTest(TestExecutionContext context, TypesOfBrowsers browser) throws Exception {
